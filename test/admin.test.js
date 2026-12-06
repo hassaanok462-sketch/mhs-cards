@@ -69,7 +69,10 @@ describe('admin authentication & authorisation', () => {
   });
 
   it('fails closed with 503 when Access is not configured', async () => {
-    const res = await call('/api/admin/me', { headers: { 'Cf-Access-Jwt-Assertion': await accessToken() } }, { ...env, ACCESS_AUD: '', ADMIN_EMAILS: '' });
+    const res = await call('/api/admin/me', { headers: { 'Cf-Access-Jwt-Assertion': await accessToken() } }, { ...env, ACCESS_AUD: '', ADMIN_PASSWORD_HASH: '', SESSION_SECRET: '' });
+    expect(res.status).toBe(503);
+    const noAdmins = await call('/api/admin/me', { headers: { 'Cf-Access-Jwt-Assertion': await accessToken() } }, { ...env, ADMIN_EMAILS: '' });
+    expect(noAdmins.status).toBe(503);
     expect(res.status).toBe(503);
   });
 
@@ -83,7 +86,8 @@ describe('admin authentication & authorisation', () => {
 
   it('protects the admin dashboard page itself', async () => {
     const denied = await call('/admin/');
-    expect(denied.status).toBe(401);
+    expect(denied.status).toBe(302);
+    expect(denied.headers.get('location')).toBe('/admin/login');
     expect(await denied.text()).not.toContain('ordersBody');
     const ok = await adminCall('/admin/');
     expect(ok.status).toBe(200);
@@ -191,6 +195,7 @@ describe('private design files', () => {
     const url = await fileUrl(pngOrder);
     expect((await call(url)).status).toBe(401);
     expect((await call(`/orders/${pngOrder}`)).status).toBe(404);
+    expect((await call(`/admin/../api/admin/orders/${pngOrder}`)).status).toBe(401);
   });
 
   it('are served to admins as non-cacheable attachments', async () => {

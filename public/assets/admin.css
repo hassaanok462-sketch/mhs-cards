@@ -129,3 +129,17 @@ body.denied { min-height: 100vh; display: grid; place-items: center; padding: 20
 .denied-box .btn:not(.ghost) { background: var(--gold-gradient); color: var(--obsidian); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* sign-in page */
+.login-box { width: 100%; max-width: 400px; text-align: left; }
+.login-box h1 { text-align: left; }
+.login-form { display: grid; gap: 14px; margin-top: 8px; }
+.login-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.login-form input { background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 10px; padding: 11px 12px; color: var(--ivory); font-size: 15px; }
+.login-form input:focus { outline: none; border-color: var(--gold); }
+.login-form .btn { width: 100%; margin-top: 4px; background: var(--gold-gradient); color: var(--obsidian); }
+.login-error { color: var(--bad); font-size: 13px; }
+.login-error[hidden] { display: none; }
+.login-foot { margin-top: 18px; }
+.login-foot a { color: var(--muted); text-decoration: none; }
+.login-foot a:hover { color: var(--gold); }

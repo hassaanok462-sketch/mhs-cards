@@ -60,7 +60,7 @@ if (cfg) {
   const vars = cfg.vars || {};
   if (vars.ENVIRONMENT !== 'production') fail('vars.ENVIRONMENT must be "production" (local overrides belong in .dev.vars).');
   if (vars.OWNER_WHATSAPP !== '923149945969') fail('vars.OWNER_WHATSAPP must be 923149945969.');
-  for (const name of ['DEV_ADMIN_EMAIL', 'ACCESS_AUD', 'ACCESS_TEAM_DOMAIN', 'ADMIN_EMAILS']) {
+  for (const name of ['DEV_ADMIN_EMAIL', 'ACCESS_AUD', 'ACCESS_TEAM_DOMAIN', 'ADMIN_EMAILS', 'ADMIN_PASSWORD_HASH', 'SESSION_SECRET']) {
     if (name in vars) fail(`vars.${name} must not be in wrangler.jsonc: ${name === 'DEV_ADMIN_EMAIL' ? 'it is local-only' : 'set it with `wrangler secret put`'}.`);
   }
   if (cfg.workers_dev !== true) warn('workers_dev is disabled; make sure a custom domain route is configured.');

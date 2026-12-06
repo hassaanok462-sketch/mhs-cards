@@ -5,6 +5,7 @@ import { requireAdmin } from './lib/access.js';
 import { errorResponse, HttpError, json, requestIdOf, withPageSecurityHeaders } from './lib/http.js';
 import { enforceRateLimit, pruneRateLimits, RATE_LIMITS } from './lib/ratelimit.js';
 import * as admin from './routes/admin.js';
+import * as auth from './routes/auth.js';
 import * as pub from './routes/public.js';
 
 const ADMIN_PAGE_CSP = [
@@ -25,6 +26,10 @@ function methodNotAllowed(allowed) {
 }
 
 async function routeAdminApi(request, env, path) {
+  // Login/logout are the only admin routes reachable without a session.
+  if (path === '/api/admin/login') return request.method === 'POST' ? auth.handleLogin(request, env) : methodNotAllowed('POST');
+  if (path === '/api/admin/logout') return request.method === 'POST' ? auth.handleLogout(request) : methodNotAllowed('POST');
+
   const who = await requireAdmin(request, env);
   await enforceRateLimit(env.DB, 'admin', who.email, RATE_LIMITS.admin);
   const m = request.method;
@@ -64,15 +69,29 @@ function adminDeniedPage(err) {
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>MHS Cards Admin</title><link rel="stylesheet" href="/assets/admin.css"></head>
 <body class="denied"><main class="denied-box"><p class="brand">MHS <span>CARDS</span></p><h1>Admin access required</h1>
-<p>${message.replace(/[&<>"']/g, '')}</p><p><a class="btn" href="/admin/">Try again</a> <a class="btn ghost" href="/">Back to website</a></p></main></body></html>`;
+<p>${message.replace(/[&<>"']/g, '')}</p><p><a class="btn" href="/admin/login">Sign in</a> <a class="btn ghost" href="/">Back to website</a></p></main></body></html>`;
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
+const LOGIN_PATHS = new Set(['/admin/login', '/admin/login/', '/admin/login.html']);
+
 async function routeAdminPage(request, env) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed('GET, HEAD');
+  const url = new URL(request.url);
+
+  if (LOGIN_PATHS.has(url.pathname)) {
+    const res = await env.ASSETS.fetch(new Request(new URL('/admin/login', url), request));
+    const out = withPageSecurityHeaders(res, { csp: ADMIN_PAGE_CSP });
+    out.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return out;
+  }
+
   try {
     await requireAdmin(request, env);
   } catch (err) {
+    if (err instanceof HttpError && err.status === 401) {
+      return withPageSecurityHeaders(new Response(null, { status: 302, headers: { Location: '/admin/login' } }), { csp: ADMIN_PAGE_CSP });
+    }
     return withPageSecurityHeaders(adminDeniedPage(err), { csp: ADMIN_PAGE_CSP });
   }
   const res = await env.ASSETS.fetch(request);

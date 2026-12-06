@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Sign in | MHS Cards Admin</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Playfair+Display:ital,wght@0,500;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/admin.css" />
+  <script src="/assets/admin-login.js" defer></script>
+</head>
+<body class="denied">
+  <main class="denied-box login-box">
+    <p class="brand">MHS <span>CARDS</span> <small>Admin</small></p>
+    <h1>Sign in</h1>
+    <form id="loginForm" class="login-form" novalidate>
+      <label>Email
+        <input type="email" name="email" autocomplete="username" required maxlength="254" autofocus />
+      </label>
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required maxlength="256" />
+      </label>
+      <p id="loginError" class="login-error" role="alert" hidden></p>
+      <button id="loginBtn" class="btn" type="submit">Sign in</button>
+    </form>
+    <p class="small muted login-foot"><a href="/">← Back to website</a></p>
+  </main>
+  <noscript><p>Sign-in requires JavaScript.</p></noscript>
+</body>
+</html>

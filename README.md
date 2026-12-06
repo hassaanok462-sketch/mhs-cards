@@ -16,7 +16,7 @@ Live: https://mhs-cards.hassaanok462.workers.dev
             │        ├─ D1  "mhs-cards-db"      orders, files, notes, audit, limits │
             │        └─ R2  "mhs-cards-designs" private design uploads              │
             └────────────────────────────────────────────────────────────────────────┘
- Cloudflare Access protects /admin and /api/admin. The Worker also verifies the Access JWT itself.
+ /admin and /api/admin require the admin email + password login (signed session cookie).
 ```
 
 **Why this design.** It's the simplest setup that does everything needed:
@@ -25,7 +25,7 @@ Live: https://mhs-cards.hassaanok462.workers.dev
 - **No frameworks or runtime dependencies.** The site and admin are plain HTML/CSS/JS, and the Worker is plain ES-module JavaScript. The only dev dependencies are `wrangler`, `vitest` and `@cloudflare/vitest-plugin`, which is Cloudflare's supported Workers test integration.
 - **D1 (SQLite)** fits relational order data and gives atomic batches for "order + file + audit event". Rate-limit counters live there too, so no extra paid product is needed.
 - **R2** stores uploads privately. There's no public bucket URL; files are only streamed through the authenticated admin API.
-- **Cloudflare Access** handles admin login (email one-time PIN or Google). There are no passwords to store, and the Worker double-checks every request (defence in depth).
+- **Admin login** is email + password, checked by the Worker itself. Only a salted PBKDF2 hash of the password is stored, as a Worker secret. Sessions are signed HttpOnly cookies. Cloudflare Access can optionally be layered on top; the Worker verifies Access JWTs too.
 - **Workers Builds** (Cloudflare's native Git integration) deploys on every push to `main`. No GitHub Actions are involved.
 
 ## Business rules (server-enforced)
@@ -61,7 +61,7 @@ src/
 migrations/              D1 schema migrations (additive only)
 scripts/check-config.mjs config, pricing, migration-safety and secret checks
 scripts/deploy.mjs       production deploy: safe migrations → wrangler deploy
-test/                    85 tests run inside workerd with local D1 + R2
+test/                    96 tests run inside workerd with local D1 + R2
 ```
 
 ## API
@@ -71,6 +71,8 @@ test/                    85 tests run inside workerd with local D1 + R2
 | `GET /api/health` | – | Liveness + DB check + deployed version ID |
 | `GET /api/pricing` | – | Price table |
 | `POST /api/orders` | – | Create order (multipart form, `Idempotency-Key` header) |
+| `POST /api/admin/login` | – | `{email, password}`, sets the session cookie (rate-limited) |
+| `POST /api/admin/logout` | – | Clears the session cookie |
 | `GET /api/admin/me` | Admin | Signed-in admin |
 | `GET /api/admin/stats` | Admin | Totals, statuses, COD pending/collected |
 | `GET /api/admin/orders?q=&status=&payment=&from=&to=&page=` | Admin | Search & filter |
@@ -87,7 +89,12 @@ COD payment: `pending`, `collected` (with amount and time), or `refused`.
 - **Validation:** all input is validated and normalised on the server: lengths, email, Pakistani and international WhatsApp numbers, integer quantities, and control characters stripped.
 - **Duplicates:** the browser sends a UUID `Idempotency-Key`. A replay or a concurrent double-click returns the same order, backed by a unique constraint. An identical submission with a new key within 10 minutes is also treated as a duplicate.
 - **Uploads:** max 8 MB. The type is decided by **magic bytes** (PNG, JPEG, PDF, SVG), never by file name or MIME type. Files get random R2 keys. They're served only to admins, with `Content-Disposition: attachment`, `nosniff`, a `sandbox` CSP and `no-store`. SVGs are never rendered inline.
-- **Admin auth:** Cloudflare Access at the edge, and the Worker verifies the `Cf-Access-Jwt-Assertion` RS256 signature against the team's public keys. It also checks audience, issuer, expiry and not-before, then requires the email to be in `ADMIN_EMAILS`. Missing configuration fails closed with a 503. The dashboard HTML itself is gated.
+- **Admin auth:** login with email + password. The password is stored only as a PBKDF2-SHA256 hash (100k iterations, random salt) in the `ADMIN_PASSWORD_HASH` secret, and checked in constant time. Wrong email and wrong password give the same error. Logins are limited to 10 attempts per 15 minutes per IP, and 30 per email.
+  - Sessions are HMAC-signed, 12-hour, `HttpOnly; Secure; SameSite=Strict` cookies. Changing the password signs out every session.
+  - The dashboard HTML itself is gated (unauthenticated → `/admin/login`).
+  - Missing configuration fails closed with a 503.
+  - Optional Cloudflare Access JWTs are verified: RS256 signature, audience, issuer and expiry.
+  - Either way, the email must be in `ADMIN_EMAILS`.
 - **CSRF:** admin writes require same-origin `Origin` and `application/json`.
 - **Rate limiting:** 5 orders per 10 minutes per IP, and 600 admin requests a minute. IPs are stored only as SHA-256 hashes.
 - **Headers:** strict CSP (no inline scripts), HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy and Permissions-Policy.
@@ -108,13 +115,13 @@ npm run dev                           # http://localhost:8787  (admin: http://lo
 ## Testing
 
 ```bash
-npm test          # 85 tests inside the Workers runtime (local D1 + R2, real migrations)
+npm test          # 96 tests inside the Workers runtime (local D1 + R2, real migrations)
 npm run check     # config, pricing consistency, migration safety, secret scan
 npm run build     # bundles the Worker exactly as deploy would (dry run)
 npm run verify    # all three — this is the Workers Builds build command
 ```
 
-The tests cover pricing, validation, file sniffing, order creation, duplicate and concurrency protection, uploads, rate limits, the honeypot, Access JWT verification (expired, wrong audience/issuer, forged signature, `alg=none`), the admin allow-list, CSRF, search/filter, status and COD updates, notes, private file access, and cron cleanup.
+The tests cover pricing, validation, file sniffing, order creation, duplicate and concurrency protection, uploads, rate limits, the honeypot, password login (hashing, generic errors, rate limiting, cookie flags, tampered/expired/forged sessions, password-change logout), Access JWT verification (expired, wrong audience/issuer, forged signature, `alg=none`), the admin allow-list, CSRF, search/filter, status and COD updates, notes, private file access, and cron cleanup.
 
 ## Cloudflare setup (one-time)
 
@@ -122,16 +129,15 @@ Account: the new MHS Cards Cloudflare account. Already created: Worker `mhs-card
 
 1. **Enable R2:** Dashboard → R2 Object Storage → enable (free tier: 10 GB). Then create the private bucket:
    `npx wrangler r2 bucket create mhs-cards-designs`. Do **not** enable public access.
-2. **Enable Cloudflare Access** (Zero Trust free plan, up to 50 users): Dashboard → Zero Trust, pick a team name.
-   - In Zero Trust go to Access → Applications → Add → Self-hosted, named "MHS Cards Admin". Add two public hostnames: `mhs-cards.hassaanok462.workers.dev` with path `admin`, and the same hostname with path `api/admin`.
-   - Policy: Allow → Include → Emails → *the owner's email*. Login method: One-time PIN.
-   - Copy the application's **AUD tag** (Overview tab).
-3. **Worker secrets** (never committed):
+2. **Admin login secrets** (never committed; already set for production):
+   - `ADMIN_EMAILS`: the admin login email(s), comma-separated
+   - `SESSION_SECRET`: 32+ random characters used to sign session cookies
+   - `ADMIN_PASSWORD_HASH`: the PBKDF2 hash of the admin password
+3. **Change the admin password** at any time. You'll need to sign in with `npx wrangler login` first:
    ```bash
-   npx wrangler secret put ACCESS_TEAM_DOMAIN   # e.g. mhscards.cloudflareaccess.com
-   npx wrangler secret put ACCESS_AUD           # the AUD tag from step 2
-   npx wrangler secret put ADMIN_EMAILS         # comma-separated admin emails
+   npm run admin:password      # hidden prompt; uploads only the hash; signs out all sessions
    ```
+   To change the admin email: `npx wrangler secret put ADMIN_EMAILS`.
 4. **Workers Builds** (Dashboard → Workers & Pages → mhs-cards → Settings → Build):
    - Git repository: `hassaanok462-sketch/mhs-cards`, production branch: `main`
    - Build command: `npm run verify`

@@ -9,4 +9,4 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 
 /assets/*
-  Cache-Control: public, max-age=3600, must-revalidate
+  Cache-Control: public, max-age=0, must-revalidate

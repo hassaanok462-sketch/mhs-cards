@@ -59,9 +59,11 @@
     }
     return fetch(path, init).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) {
-        if (res.status === 401 || res.status === 403) {
-          throw new Error(body.message || 'Your admin session has expired. Reload the page to sign in again.');
+        if (res.status === 401) {
+          location.replace('/admin/login');
+          throw new Error('Your session has expired. Redirecting to sign in…');
         }
+        if (res.status === 403) throw new Error(body.message || 'This account is not authorised.');
         if (!res.ok || body.ok === false) {
           var e = new Error(body.message || ('Request failed (' + res.status + ')'));
           e.fields = body.fields;
@@ -332,6 +334,11 @@
     $('filters').addEventListener('submit', function (e) { e.preventDefault(); applyFilters(); });
     $('filters').addEventListener('reset', function () { setTimeout(applyFilters, 0); });
     $('refreshBtn').addEventListener('click', refresh);
+    $('logoutBtn').addEventListener('click', function () {
+      api('/api/admin/logout', { method: 'POST', body: {} })
+        .catch(function () {})
+        .then(function () { location.replace('/admin/login'); });
+    });
     $('prevPage').addEventListener('click', function () { if (state.page > 1) { state.page--; loadOrders().catch(function (e) { showError(e.message); }); } });
     $('nextPage').addEventListener('click', function () { state.page++; loadOrders().catch(function (e) { showError(e.message); }); });
     $('drawerClose').addEventListener('click', closeDrawer);

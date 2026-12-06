@@ -6,6 +6,8 @@ import { HttpError, sha256Hex } from './http.js';
 export const RATE_LIMITS = Object.freeze({
   orderCreate: { limit: 5, windowSeconds: 600 }, // 5 orders per 10 minutes per IP
   admin: { limit: 600, windowSeconds: 60 },
+  adminLogin: { limit: 10, windowSeconds: 900 }, // 10 login attempts per 15 minutes per IP
+  adminLoginEmail: { limit: 30, windowSeconds: 900 }, // per targeted email, across all IPs
 });
 
 export function clientIp(request) {

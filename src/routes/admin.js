@@ -22,7 +22,7 @@ const MAX_COD_AMOUNT = MAX_QUANTITY * CUSTOM_UNIT_PRICE * 2;
  * Admin writes are only accepted as same-origin JSON. Together with the
  * SameSite Access cookie this blocks cross-site request forgery.
  */
-async function readJsonBody(request) {
+export async function readJsonBody(request) {
   const origin = request.headers.get('origin');
   if (!origin || origin !== new URL(request.url).origin) {
     throw new HttpError(403, 'bad_origin', 'Cross-origin admin requests are not allowed.');

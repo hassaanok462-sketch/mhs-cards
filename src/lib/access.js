@@ -8,6 +8,7 @@
 // (e.g. via a workers.dev URL without Access), admin requests are refused.
 
 import { HttpError } from './http.js';
+import { passwordLoginConfig, readCookie, SESSION_COOKIE, verifySessionToken } from './session.js';
 
 const JWKS_TTL_MS = 10 * 60 * 1000;
 const CLOCK_SKEW_S = 60;
@@ -119,9 +120,13 @@ function isLocalHost(request) {
 }
 
 /**
- * Authenticate and authorise an admin request.
- * @returns {Promise<{ email: string, via: 'access' | 'dev' }>}
- * @throws {HttpError} 503 when not configured, 401/403 when not allowed
+ * Authenticate and authorise an admin request. Accepted credentials, in order:
+ *   1. local development bypass (localhost + ENVIRONMENT=development only)
+ *   2. password-login session cookie (SESSION_SECRET + ADMIN_PASSWORD_HASH)
+ *   3. Cloudflare Access JWT (optional: ACCESS_TEAM_DOMAIN + ACCESS_AUD)
+ * Every route requires the email to be in ADMIN_EMAILS.
+ * @returns {Promise<{ email: string, via: 'session' | 'access' | 'dev' }>}
+ * @throws {HttpError} 503 when nothing is configured, 401/403 when not allowed
  */
 export async function requireAdmin(request, env) {
   // Local development only: all three conditions must hold. ENVIRONMENT is
@@ -130,26 +135,39 @@ export async function requireAdmin(request, env) {
     return { email: String(env.DEV_ADMIN_EMAIL).toLowerCase(), via: 'dev' };
   }
 
+  const allowed = parseAdminEmails(env.ADMIN_EMAILS);
+  const pw = passwordLoginConfig(env);
   const teamDomain = normalizeTeamDomain(env.ACCESS_TEAM_DOMAIN);
   const audience = String(env.ACCESS_AUD || '').trim();
-  const allowed = parseAdminEmails(env.ADMIN_EMAILS);
-  if (!teamDomain || !audience || allowed.length === 0) {
+  const accessEnabled = Boolean(teamDomain && audience);
+  if (allowed.length === 0 || (!pw && !accessEnabled)) {
     throw new HttpError(503, 'admin_not_configured', 'Admin access is not configured on this deployment.');
   }
 
-  const token = readToken(request);
-  if (!token) throw new HttpError(401, 'unauthenticated', 'Sign in through Cloudflare Access to continue.');
-
-  let identity;
-  try {
-    identity = await verifyAccessJwt(token, { teamDomain, audience });
-  } catch (err) {
-    console.warn(JSON.stringify({ level: 'warn', event: 'access_jwt_rejected', reason: String(err?.message || err) }));
-    throw new HttpError(401, 'unauthenticated', 'Your admin session is invalid or has expired. Please sign in again.');
+  // 2. password session
+  const sessionToken = pw ? readCookie(request, SESSION_COOKIE) : null;
+  if (sessionToken) {
+    const email = await verifySessionToken(sessionToken, pw);
+    if (email && allowed.includes(email)) return { email, via: 'session' };
   }
 
-  if (!allowed.includes(identity.email)) {
-    throw new HttpError(403, 'forbidden', 'This account is not authorised to use the admin dashboard.');
+  // 3. Cloudflare Access
+  const token = accessEnabled ? readToken(request) : null;
+  if (token) {
+    let identity;
+    try {
+      identity = await verifyAccessJwt(token, { teamDomain, audience });
+    } catch (err) {
+      console.warn(JSON.stringify({ level: 'warn', event: 'access_jwt_rejected', reason: String(err?.message || err) }));
+      throw new HttpError(401, 'unauthenticated', 'Your admin session is invalid or has expired. Please sign in again.');
+    }
+    if (!allowed.includes(identity.email)) {
+      throw new HttpError(403, 'forbidden', 'This account is not authorised to use the admin dashboard.');
+    }
+    return { email: identity.email, via: 'access' };
   }
-  return { email: identity.email, via: 'access' };
+
+  throw new HttpError(401, 'unauthenticated', 'Please sign in to continue.');
 }
+
+export { parseAdminEmails };
