@@ -23,7 +23,7 @@
     {
       "binding": "DB",
       "database_name": "mhs-cards-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "7d688eca-cf8f-49fd-8b5d-325123676d5c",
       "migrations_dir": "migrations"
     }
   ],

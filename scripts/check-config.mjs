@@ -97,8 +97,9 @@ if (!new RegExp(`CUSTOM_UNIT_PRICE = ${CUSTOM_UNIT_PRICE};`).test(siteJs)) fail(
 
 // ---------------------------------------------------------------- secrets hygiene
 const gitignore = existsSync(join(ROOT, '.gitignore')) ? readFileSync(join(ROOT, '.gitignore'), 'utf8') : '';
+const ignored = gitignore.split(/\r?\n/).map((l) => l.trim().replace(/^\//, '').replace(/[/*]+$/, ''));
 for (const entry of ['.dev.vars', '.env', 'node_modules', '.wrangler']) {
-  if (!gitignore.split(/\r?\n/).some((l) => l.trim().replace(/\*$/, '') === entry || l.trim() === `${entry}*` || l.trim() === `/${entry}`)) {
+  if (!ignored.includes(entry)) {
     fail(`.gitignore must exclude ${entry}.`);
   }
 }
