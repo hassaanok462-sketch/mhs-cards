@@ -1,0 +1,27 @@
+{
+  "name": "mhs-cards",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MHS Cards — premium PVC NFC business cards: website, order API and admin dashboard on Cloudflare Workers, D1 and R2.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "check": "node scripts/check-config.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "wrangler deploy --dry-run --outdir .wrangler/dist",
+    "verify": "npm run check && npm test && npm run build",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.171.0"
+  }
+}

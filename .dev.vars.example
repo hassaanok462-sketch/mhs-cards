@@ -1,0 +1,13 @@
+# Copy to .dev.vars for local development (`npm run dev`). Never commit .dev.vars.
+# Values here override wrangler.jsonc "vars" locally only.
+
+ENVIRONMENT=development
+
+# Local-only admin bypass. Honoured ONLY when ENVIRONMENT=development AND the
+# request host is localhost/127.0.0.1. Production always requires Cloudflare Access.
+DEV_ADMIN_EMAIL=dev@localhost
+
+# To test real Cloudflare Access verification locally, remove DEV_ADMIN_EMAIL and set:
+# ACCESS_TEAM_DOMAIN=yourteam.cloudflareaccess.com
+# ACCESS_AUD=your-access-application-aud-tag
+# ADMIN_EMAILS=owner@example.com

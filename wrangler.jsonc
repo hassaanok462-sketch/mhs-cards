@@ -1,15 +1,58 @@
 {
-  // MHS Cards — phase 1: static website served from Cloudflare's edge.
-  // The order API, D1 database, R2 uploads and admin dashboard are added in
-  // phase 2 (same Worker name, so the URL stays the same).
-  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  // MHS Cards — one Worker serves the static site (./public) and the API.
+  // Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "mhs-cards",
+  "main": "src/index.js",
   "compatibility_date": "2026-11-15",
+
+  // Static assets are served straight from Cloudflare's edge. Only the API and
+  // the admin dashboard run the Worker first, so the Worker can enforce
+  // Cloudflare Access on every admin request (defence in depth).
   "assets": {
     "directory": "./public",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/admin", "/admin/*"]
   },
+
+  // Order records. Replace database_id with the ID printed by
+  // `npx wrangler d1 create mhs-cards-db` (see README → Cloudflare setup).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mhs-cards-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Private customer design uploads. The bucket has no public access.
+  "r2_buckets": [
+    {
+      "binding": "DESIGNS",
+      "bucket_name": "mhs-cards-designs"
+    }
+  ],
+
+  // Non-secret configuration only. Admin access settings (ACCESS_TEAM_DOMAIN,
+  // ACCESS_AUD, ADMIN_EMAILS) are Worker secrets set with `wrangler secret put`
+  // so they are never committed and survive every deploy.
+  "vars": {
+    "ENVIRONMENT": "production",
+    "OWNER_WHATSAPP": "923149945969"
+  },
+
+  // Exposes the deployed version ID to /api/health for deployment verification.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+
+  // Daily housekeeping: prune expired rate-limit counters.
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  },
+
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  "observability": { "enabled": true }
 }
