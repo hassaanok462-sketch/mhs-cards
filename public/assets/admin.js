@@ -324,7 +324,36 @@
       ]));
     });
 
-    $('drawerBody').replaceChildren(manage, customer, orderCard, filesCard, notes, history);
+    // Permanent delete
+    var deleteMsg = h('span', { class: 'save-msg', role: 'status' });
+    var deleteBtn = h('button', {
+      class: 'btn danger sm',
+      type: 'button',
+      text: 'Delete order permanently',
+      onclick: function () {
+        if (!window.confirm('Permanently delete order ' + o.order_number + '?\n\nThe order, its notes, history and design files will be erased. This cannot be undone.')) return;
+        deleteBtn.disabled = true;
+        deleteMsg.className = 'save-msg';
+        deleteMsg.textContent = 'Deleting…';
+        api('/api/admin/orders/' + encodeURIComponent(o.order_number), { method: 'DELETE', body: { confirm: o.order_number } })
+          .then(function () {
+            closeDrawer();
+            refresh();
+          })
+          .catch(function (err) {
+            deleteBtn.disabled = false;
+            deleteMsg.className = 'save-msg err';
+            deleteMsg.textContent = err.message;
+          });
+      }
+    });
+    var danger = h('section', { class: 'card' }, [
+      h('h3', { text: 'Delete order' }),
+      h('p', { class: 'small muted', text: 'Erases this order, its notes, history and design files. To keep a record, set the status to Cancelled instead.' }),
+      h('div', { class: 'form-actions' }, [deleteBtn, deleteMsg])
+    ]);
+
+    $('drawerBody').replaceChildren(manage, customer, orderCard, filesCard, notes, history, danger);
   }
 
   // ------------------------------------------------------------ wiring

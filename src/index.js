@@ -42,7 +42,8 @@ async function routeAdminApi(request, env, path) {
   if ((match = path.match(/^\/api\/admin\/orders\/([^/]+)$/))) {
     if (m === 'GET') return admin.handleDetail(env, match[1]);
     if (m === 'PATCH') return admin.handleUpdate(request, env, who, match[1]);
-    return methodNotAllowed('GET, PATCH');
+    if (m === 'DELETE') return admin.handleDelete(request, env, match[1]);
+    return methodNotAllowed('GET, PATCH, DELETE');
   }
   if ((match = path.match(/^\/api\/admin\/orders\/([^/]+)\/notes$/))) {
     return m === 'POST' ? admin.handleAddNote(request, env, who, match[1]) : methodNotAllowed('POST');

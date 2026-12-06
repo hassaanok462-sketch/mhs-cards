@@ -3,6 +3,7 @@
 import { HttpError, json } from '../lib/http.js';
 import {
   addNote,
+  deleteOrder,
   getOrderDetail,
   getStats,
   listOrders,
@@ -119,6 +120,17 @@ export async function handleAddNote(request, env, admin, rawNumber) {
   }
   const note = await addNote(env.DB, orderNumber, text, admin.email);
   return json({ ok: true, note }, 201);
+}
+
+/** Permanent delete. The body must repeat the order number, so a stray request cannot delete the wrong order. */
+export async function handleDelete(request, env, rawNumber) {
+  const orderNumber = orderNumberFrom(rawNumber);
+  const body = await readJsonBody(request);
+  if (String(body.confirm || '').toUpperCase() !== orderNumber) {
+    throw new HttpError(422, 'validation_failed', 'Confirm the order number to delete it.', { fields: { confirm: 'Must match the order number.' } });
+  }
+  await deleteOrder(env, orderNumber);
+  return json({ ok: true, deleted: orderNumber });
 }
 
 /** Stream a private design file from R2. Never cached, never executable. */

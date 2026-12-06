@@ -245,6 +245,62 @@ describe('private design files', () => {
   });
 });
 
+describe('deleting an order', () => {
+  async function newOrderWithFile() {
+    const png = new File([PNG_BYTES], 'logo.png', { type: 'image/png' });
+    const orderNumber = (await (await postOrder(orderForm({ full_name: 'Delete Me' }, { file: png }))).json()).order.orderNumber;
+    await adminJson(`/api/admin/orders/${orderNumber}/notes`, 'POST', { body: 'note' });
+    await adminJson(`/api/admin/orders/${orderNumber}`, 'PATCH', { status: 'confirmed' });
+    const row = await env.DB.prepare('SELECT o.id, f.storage_key, f.storage_id FROM orders o JOIN order_files f ON f.order_id = o.id WHERE o.order_number = ?').bind(orderNumber).first();
+    return { orderNumber, ...row };
+  }
+  async function rowCounts(orderId) {
+    const q = (table, col) => env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${col} = ?`).bind(orderId).first('n');
+    return [await q('orders', 'id'), await q('order_files', 'order_id'), await q('order_notes', 'order_id'), await q('order_events', 'order_id')];
+  }
+
+  it('removes the order, its files, notes and history, and the design file in ImageKit', async () => {
+    const o = await newOrderWithFile();
+    const res = await adminJson(`/api/admin/orders/${o.orderNumber}`, 'DELETE', { confirm: o.orderNumber });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, deleted: o.orderNumber });
+    expect(await rowCounts(o.id)).toEqual([0, 0, 0, 0]);
+    expect(imagekit.files.has(o.storage_key)).toBe(false);
+    expect(imagekit.deletes).toContain(o.storage_id);
+    expect((await adminCall(`/api/admin/orders/${o.orderNumber}`)).status).toBe(404);
+  });
+
+  it('requires the order number as confirmation', async () => {
+    const o = await newOrderWithFile();
+    expect((await adminJson(`/api/admin/orders/${o.orderNumber}`, 'DELETE', {})).status).toBe(422);
+    expect((await adminJson(`/api/admin/orders/${o.orderNumber}`, 'DELETE', { confirm: pdfOrder })).status).toBe(422);
+    expect(await rowCounts(o.id)).toEqual([1, 1, 1, 2]);
+  });
+
+  it('keeps the order when the design file cannot be deleted from ImageKit', async () => {
+    const o = await newOrderWithFile();
+    imagekit.failNextDelete = true;
+    const res = await adminJson(`/api/admin/orders/${o.orderNumber}`, 'DELETE', { confirm: o.orderNumber });
+    expect(res.status).toBe(502);
+    expect(await rowCounts(o.id)).toEqual([1, 1, 1, 2]);
+    expect(imagekit.files.has(o.storage_key)).toBe(true);
+  });
+
+  it('is refused without admin auth or from another site', async () => {
+    const o = await newOrderWithFile();
+    const body = JSON.stringify({ confirm: o.orderNumber });
+    expect((await call(`/api/admin/orders/${o.orderNumber}`, { method: 'DELETE', body, headers: { 'Content-Type': 'application/json', Origin: ORIGIN } })).status).toBe(401);
+    const evil = await call(`/api/admin/orders/${o.orderNumber}`, { method: 'DELETE', body, headers: { 'Cf-Access-Jwt-Assertion': await accessToken(), 'Content-Type': 'application/json', Origin: 'https://evil.example' } });
+    expect(evil.status).toBe(403);
+    expect(await rowCounts(o.id)).toEqual([1, 1, 1, 2]);
+  });
+
+  it('returns 404 for an unknown order', async () => {
+    const n = 'MHS-000000-AAAAAA';
+    expect((await adminJson(`/api/admin/orders/${n}`, 'DELETE', { confirm: n })).status).toBe(404);
+  });
+});
+
 describe('scheduled housekeeping', () => {
   it('prunes expired rate-limit counters', async () => {
     const { default: worker } = await import('../src/index.js');
