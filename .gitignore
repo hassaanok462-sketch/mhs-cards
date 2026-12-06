@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+
+# Wrangler local state (local D1/R2 data — may contain test customer data) and build output
+.wrangler/
+dist/
+
+# secrets — never commit
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# customer data exports / uploads
+*.sqlite
+*.sqlite3
+*.db
+exports/
+uploads/
+
+# logs, OS and editor files
+*.log
+npm-debug.log*
+coverage/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

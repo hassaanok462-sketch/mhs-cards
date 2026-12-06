@@ -1,0 +1,15 @@
+{
+  // MHS Cards — phase 1: static website served from Cloudflare's edge.
+  // The order API, D1 database, R2 uploads and admin dashboard are added in
+  // phase 2 (same Worker name, so the URL stays the same).
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "mhs-cards",
+  "compatibility_date": "2026-11-15",
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}
