@@ -107,11 +107,13 @@ describe('file sniffing', () => {
     expect(sniffFileType(PNG_BYTES).contentType).toBe('image/png');
     expect(sniffFileType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10])).contentType).toBe('image/jpeg');
     expect(sniffFileType(PDF_BYTES).contentType).toBe('application/pdf');
-    expect(sniffFileType(enc('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).contentType).toBe('image/svg+xml');
-    expect(sniffFileType(enc('﻿<?xml version="1.0"?>\n<!-- logo -->\n<svg viewBox="0 0 1 1"/>')).contentType).toBe('image/svg+xml');
+    expect(sniffFileType(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x1a, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38])).contentType).toBe('image/webp');
   });
   it('rejects disguised or unsupported files', () => {
     expect(sniffFileType(enc('<html><script>alert(1)</script></html>'))).toBeNull();
+    expect(sniffFileType(enc('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull(); // SVG is not accepted
+    expect(sniffFileType(enc('<?xml version="1.0"?><svg viewBox="0 0 1 1"/>'))).toBeNull();
+    expect(sniffFileType(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]))).toBeNull(); // RIFF WAV, not WebP
     expect(sniffFileType(enc('MZ\u0090\u0000 executable'))).toBeNull();
     expect(sniffFileType(new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]))).toBeNull(); // GIF
     expect(sniffFileType(new Uint8Array([0x50, 0x4b, 0x03, 0x04]))).toBeNull(); // ZIP
@@ -120,7 +122,7 @@ describe('file sniffing', () => {
   it('sanitises file names', () => {
     expect(safeFileName('../../etc/passwd', 'png')).toBe('etcpasswd.png');
     expect(safeFileName('My Logo (final).PNG', 'png')).toBe('My-Logo-final.png');
-    expect(safeFileName('"><img src=x>.svg', 'svg')).toBe('img-srcx.svg');
+    expect(safeFileName('"><img src=x>.png', 'png')).toBe('img-srcx.png');
     expect(safeFileName('', 'pdf')).toBe('design.pdf');
   });
 });

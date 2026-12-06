@@ -4,7 +4,7 @@
 //   npm run admin:password
 //
 // The password is typed at a hidden prompt, hashed locally (PBKDF2-SHA256,
-// 100,000 iterations, random salt) and only the hash is uploaded as the Worker
+// 20,000 iterations by default, random salt) and only the hash is uploaded as the Worker
 // secret ADMIN_PASSWORD_HASH. Changing it signs out every existing session.
 
 import { spawnSync } from 'node:child_process';

@@ -37,11 +37,14 @@ CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders (payment_status, 
 CREATE INDEX IF NOT EXISTS idx_orders_fingerprint    ON orders (fingerprint, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_whatsapp       ON orders (whatsapp);
 
--- Uploaded design files. The bytes live in the private R2 bucket; only the key is stored here.
+-- Uploaded design files. The bytes live as private files in ImageKit; only the
+-- storage reference is stored here.
 CREATE TABLE IF NOT EXISTS order_files (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id       INTEGER NOT NULL REFERENCES orders(id),
-  r2_key         TEXT    NOT NULL UNIQUE,
+  storage        TEXT    NOT NULL DEFAULT 'imagekit',
+  storage_key    TEXT    NOT NULL UNIQUE,
+  storage_id     TEXT,
   original_name  TEXT    NOT NULL,
   content_type   TEXT    NOT NULL,
   size_bytes     INTEGER NOT NULL CHECK (size_bytes > 0),

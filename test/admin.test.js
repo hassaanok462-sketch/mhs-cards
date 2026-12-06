@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accessToken, adminCall, adminJson, call, env, mockAccessCerts, ORIGIN, orderForm, PNG_BYTES, postOrder } from './helpers.js';
+import { accessToken, adminCall, adminJson, call, env, mockAccessCerts, ORIGIN, orderForm, PDF_BYTES, PNG_BYTES, postOrder } from './helpers.js';
+import { imagekit } from './fake-imagekit.js';
 
-let svgOrder;
+let pdfOrder;
 let pngOrder;
 
 beforeEach(async () => {
@@ -10,8 +11,8 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 beforeAll(async () => {
-  const svg = new File(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], 'logo.svg', { type: 'image/svg+xml' });
-  svgOrder = (await (await postOrder(orderForm({ full_name: 'Svg Customer', city: 'Karachi' }, { file: svg }))).json()).order.orderNumber;
+  const pdf = new File([PDF_BYTES], 'design.pdf', { type: 'application/pdf' });
+  pdfOrder = (await (await postOrder(orderForm({ full_name: 'Pdf Customer', city: 'Karachi' }, { file: pdf }))).json()).order.orderNumber;
   const png = new File([PNG_BYTES], 'logo.png', { type: 'image/png' });
   pngOrder = (await (await postOrder(orderForm({ full_name: 'Ayesha Siddiqui', city: 'Peshawar', whatsapp: '+92 321 7654321', quantity: '50', package: '50' }, { file: png }))).json()).order.orderNumber;
 });
@@ -157,30 +158,30 @@ describe('admin order management', () => {
   });
 
   it('validates updates', async () => {
-    expect((await adminJson(`/api/admin/orders/${svgOrder}`, 'PATCH', { status: 'teleported' })).status).toBe(422);
-    expect((await adminJson(`/api/admin/orders/${svgOrder}`, 'PATCH', { paymentStatus: 'collected', codAmountCollected: -5 })).status).toBe(422);
-    expect((await adminJson(`/api/admin/orders/${svgOrder}`, 'PATCH', {})).status).toBe(400);
+    expect((await adminJson(`/api/admin/orders/${pdfOrder}`, 'PATCH', { status: 'teleported' })).status).toBe(422);
+    expect((await adminJson(`/api/admin/orders/${pdfOrder}`, 'PATCH', { paymentStatus: 'collected', codAmountCollected: -5 })).status).toBe(422);
+    expect((await adminJson(`/api/admin/orders/${pdfOrder}`, 'PATCH', {})).status).toBe(400);
   });
 
   it('blocks cross-site (CSRF) and non-JSON admin writes', async () => {
     const token = await accessToken();
     const base = { method: 'PATCH', body: JSON.stringify({ status: 'cancelled' }) };
-    const evil = await call(`/api/admin/orders/${svgOrder}`, { ...base, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json', Origin: 'https://evil.example' } });
+    const evil = await call(`/api/admin/orders/${pdfOrder}`, { ...base, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json', Origin: 'https://evil.example' } });
     expect(evil.status).toBe(403);
-    const noOrigin = await call(`/api/admin/orders/${svgOrder}`, { ...base, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json' } });
+    const noOrigin = await call(`/api/admin/orders/${pdfOrder}`, { ...base, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'application/json' } });
     expect(noOrigin.status).toBe(403);
-    const form = await call(`/api/admin/orders/${svgOrder}`, { ...base, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'text/plain', Origin: ORIGIN } });
+    const form = await call(`/api/admin/orders/${pdfOrder}`, { ...base, headers: { 'Cf-Access-Jwt-Assertion': token, 'Content-Type': 'text/plain', Origin: ORIGIN } });
     expect(form.status).toBe(415);
-    const row = await env.DB.prepare('SELECT status FROM orders WHERE order_number = ?').bind(svgOrder).first();
+    const row = await env.DB.prepare('SELECT status FROM orders WHERE order_number = ?').bind(pdfOrder).first();
     expect(row.status).toBe('new');
   });
 
   it('adds internal notes', async () => {
-    const res = await adminJson(`/api/admin/orders/${svgOrder}/notes`, 'POST', { body: 'Customer wants gold foil <b>name</b>' });
+    const res = await adminJson(`/api/admin/orders/${pdfOrder}/notes`, 'POST', { body: 'Customer wants gold foil <b>name</b>' });
     expect(res.status).toBe(201);
     expect((await res.json()).note).toMatchObject({ author: 'owner@mhscards.test', body: 'Customer wants gold foil <b>name</b>' });
-    expect((await adminJson(`/api/admin/orders/${svgOrder}/notes`, 'POST', { body: '   ' })).status).toBe(422);
-    const d = await (await adminCall(`/api/admin/orders/${svgOrder}`)).json();
+    expect((await adminJson(`/api/admin/orders/${pdfOrder}/notes`, 'POST', { body: '   ' })).status).toBe(422);
+    const d = await (await adminCall(`/api/admin/orders/${pdfOrder}`)).json();
     expect(d.notes).toHaveLength(1);
   });
 });
@@ -207,19 +208,40 @@ describe('private design files', () => {
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG_BYTES);
   });
 
-  it('only previews raster images inline; SVGs are always sandboxed downloads', async () => {
+  it('only previews raster images inline; PDFs are always sandboxed downloads', async () => {
     const png = await adminCall(`${await fileUrl(pngOrder)}?inline=1`);
     expect(png.headers.get('content-disposition')).toMatch(/^inline/);
-    const svg = await adminCall(`${await fileUrl(svgOrder)}?inline=1`);
-    expect(svg.headers.get('content-disposition')).toMatch(/^attachment/);
-    expect(svg.headers.get('content-security-policy')).toContain('sandbox');
-    expect(svg.headers.get('x-content-type-options')).toBe('nosniff');
+    const pdf = await adminCall(`${await fileUrl(pdfOrder)}?inline=1`);
+    expect(pdf.headers.get('content-disposition')).toMatch(/^attachment/);
+    expect(pdf.headers.get('content-security-policy')).toContain('sandbox');
+    expect(pdf.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(new Uint8Array(await pdf.arrayBuffer())).toEqual(PDF_BYTES);
+  });
+
+  it('are private on ImageKit: an unsigned or tampered URL is refused', async () => {
+    const row = await env.DB.prepare('SELECT f.storage_key FROM order_files f JOIN orders o ON o.id = f.order_id WHERE o.order_number = ?').bind(pngOrder).first();
+    expect((await fetch(`https://ik.imagekit.io/ebzcrhdmq${row.storage_key}`)).status).toBe(403);
+    const { signedOriginalUrl, storageConfig } = await import('../src/lib/storage.js');
+    const signed = await signedOriginalUrl(storageConfig(env), row.storage_key);
+    expect((await fetch(signed)).status).toBe(200);
+    expect((await fetch(signed.replace(/ik-s=./, 'ik-s=0'))).status).toBe(403);
+  });
+
+  it('returns 404 when the file is gone from storage', async () => {
+    const row = await env.DB.prepare('SELECT f.storage_key FROM order_files f JOIN orders o ON o.id = f.order_id WHERE o.order_number = ?').bind(pdfOrder).first();
+    const saved = imagekit.files.get(row.storage_key);
+    imagekit.files.delete(row.storage_key);
+    try {
+      expect((await adminCall(await fileUrl(pdfOrder))).status).toBe(404);
+    } finally {
+      imagekit.files.set(row.storage_key, saved);
+    }
   });
 
   it('cannot be fetched through a different order number', async () => {
     const url = await fileUrl(pngOrder);
     const fileId = url.split('/').pop();
-    expect((await adminCall(`/api/admin/orders/${svgOrder}/files/${fileId}`)).status).toBe(404);
+    expect((await adminCall(`/api/admin/orders/${pdfOrder}/files/${fileId}`)).status).toBe(404);
   });
 });
 

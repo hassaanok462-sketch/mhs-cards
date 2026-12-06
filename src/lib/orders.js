@@ -2,6 +2,7 @@
 
 import { HttpError, sha256Hex } from './http.js';
 import { formatPkr, PAYMENT_METHOD_LABEL } from './pricing.js';
+import { deleteDesign, putDesign } from './storage.js';
 
 export const ORDER_STATUSES = Object.freeze(['new', 'confirmed', 'in_production', 'shipped', 'delivered', 'cancelled']);
 export const PAYMENT_STATUSES = Object.freeze(['pending', 'collected', 'refused']);
@@ -69,7 +70,7 @@ async function findRecentDuplicate(db, fingerprint) {
  * Create an order. Returns { order, created, duplicateOf? }.
  * - Same idempotency key → the original order is returned (safe retries / double clicks).
  * - Same content within DUPLICATE_WINDOW_MINUTES → the original order is returned.
- * @param {{ DB: D1Database, DESIGNS: R2Bucket }} env
+ * @param {{ DB: D1Database }} env
  */
 export async function createOrder(env, { value, upload, idempotencyKey, ipHash, userAgent }) {
   const db = env.DB;
@@ -83,14 +84,10 @@ export async function createOrder(env, { value, upload, idempotencyKey, ipHash, 
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const orderNumber = generateOrderNumber();
-    const r2Key = upload ? `orders/${orderNumber}/${crypto.randomUUID()}.${upload.type.ext}` : null;
-
-    if (upload) {
-      await env.DESIGNS.put(r2Key, upload.bytes, {
-        httpMetadata: { contentType: upload.type.contentType },
-        customMetadata: { orderNumber, originalName: upload.originalName },
-      });
-    }
+    // Upload first: if storage fails, no order is created and the customer can retry.
+    const stored = upload
+      ? await putDesign(env, { orderNumber, bytes: upload.bytes, contentType: upload.type.contentType, ext: upload.type.ext })
+      : null;
 
     const statements = [
       db
@@ -128,10 +125,10 @@ export async function createOrder(env, { value, upload, idempotencyKey, ipHash, 
       statements.push(
         db
           .prepare(
-            `INSERT INTO order_files (order_id, r2_key, original_name, content_type, size_bytes)
-             SELECT id, ?2, ?3, ?4, ?5 FROM orders WHERE order_number = ?1`,
+            `INSERT INTO order_files (order_id, storage, storage_key, storage_id, original_name, content_type, size_bytes)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, ?7 FROM orders WHERE order_number = ?1`,
           )
-          .bind(orderNumber, r2Key, upload.originalName, upload.type.contentType, upload.size),
+          .bind(orderNumber, stored.provider, stored.filePath, stored.fileId, upload.originalName, upload.type.contentType, upload.size),
       );
     }
 
@@ -140,7 +137,7 @@ export async function createOrder(env, { value, upload, idempotencyKey, ipHash, 
       const order = await db.prepare('SELECT * FROM orders WHERE order_number = ?1').bind(orderNumber).first();
       return { order, created: true };
     } catch (err) {
-      if (r2Key) await env.DESIGNS.delete(r2Key).catch(() => {});
+      if (stored) await deleteDesign(env, stored.fileId);
       const msg = String(err?.message || err);
       if (msg.includes('UNIQUE') && msg.includes('idempotency_key')) {
         // A concurrent request with the same key won the race.

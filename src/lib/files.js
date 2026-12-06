@@ -8,13 +8,14 @@ export const MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 256 * 1024;
 export const ALLOWED_TYPES = Object.freeze({
   png: { contentType: 'image/png', ext: 'png', inlineSafe: true },
   jpeg: { contentType: 'image/jpeg', ext: 'jpg', inlineSafe: true },
+  webp: { contentType: 'image/webp', ext: 'webp', inlineSafe: true },
   pdf: { contentType: 'application/pdf', ext: 'pdf', inlineSafe: false },
-  svg: { contentType: 'image/svg+xml', ext: 'svg', inlineSafe: false },
 });
+// SVG is deliberately NOT accepted: it is XML that can carry scripts.
 
-function startsWith(bytes, signature) {
-  if (bytes.length < signature.length) return false;
-  return signature.every((b, i) => bytes[i] === b);
+function startsWith(bytes, signature, offset = 0) {
+  if (bytes.length < offset + signature.length) return false;
+  return signature.every((b, i) => bytes[offset + i] === b);
 }
 
 /**
@@ -25,21 +26,9 @@ function startsWith(bytes, signature) {
 export function sniffFileType(bytes) {
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return ALLOWED_TYPES.png;
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return ALLOWED_TYPES.jpeg;
+  // WebP: "RIFF" <4-byte size> "WEBP"
+  if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)) return ALLOWED_TYPES.webp;
   if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) return ALLOWED_TYPES.pdf; // %PDF-
-
-  // SVG is XML text: must decode as UTF-8, contain no NUL bytes and declare an <svg> root.
-  const head = bytes.subarray(0, 4096);
-  if (head.includes(0)) return null;
-  let text;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(head);
-  } catch {
-    // A multi-byte character may be cut at the 4 KB boundary; retry non-fatally only in that case.
-    if (bytes.length <= 4096) return null;
-    text = new TextDecoder('utf-8').decode(head);
-  }
-  text = text.replace(/^﻿/, '').trimStart();
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE svg[^>]*>\s*)*<svg[\s>]/i.test(text)) return ALLOWED_TYPES.svg;
   return null;
 }
 
@@ -74,7 +63,7 @@ export async function readUpload(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniffFileType(bytes);
   if (!type) {
-    throw { field: 'design_file', message: 'Unsupported file type. Please upload a PNG, JPG, SVG or PDF.' };
+    throw { field: 'design_file', message: 'Unsupported file type. Please upload a PNG, JPG, WebP or PDF.' };
   }
   return { bytes, type, originalName: safeFileName(file.name, type.ext), size: bytes.byteLength };
 }

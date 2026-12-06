@@ -16,3 +16,6 @@ DEV_ADMIN_EMAIL=dev@localhost
 # ACCESS_TEAM_DOMAIN=yourteam.cloudflareaccess.com
 # ACCESS_AUD=your-access-application-aud-tag
 # ADMIN_EMAILS=owner@example.com
+#
+# Design uploads (ImageKit). Without these, orders still work but uploads return 503.
+# IMAGEKIT_PRIVATE_KEY=<your ImageKit private key; never commit it>

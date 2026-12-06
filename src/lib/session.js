@@ -8,7 +8,11 @@
 
 export const SESSION_COOKIE = 'mhs_admin';
 export const SESSION_TTL_SECONDS = 12 * 60 * 60;
-export const PBKDF2_ITERATIONS = 100_000; // Workers' maximum for PBKDF2
+// Default work factor for new hashes. Sized to keep a login inside the Workers
+// Free plan's 10 ms CPU budget; brute force is also capped by login rate limits.
+export const PBKDF2_ITERATIONS = 20_000;
+const MIN_ITERATIONS = 10_000;
+const MAX_ITERATIONS = 100_000; // Workers' maximum for PBKDF2
 
 const enc = new TextEncoder();
 
@@ -45,7 +49,7 @@ function parseHash(stored) {
   const m = /^pbkdf2\$(\d{4,7})\$([A-Za-z0-9_-]{16,})\$([A-Za-z0-9_-]{43})$/.exec(String(stored || '').trim());
   if (!m) return null;
   const iterations = Number(m[1]);
-  if (iterations < 10_000 || iterations > PBKDF2_ITERATIONS) return null;
+  if (iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) return null;
   return { iterations, salt: fromB64url(m[2]), hash: fromB64url(m[3]) };
 }
 

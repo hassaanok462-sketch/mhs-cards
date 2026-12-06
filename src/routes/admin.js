@@ -13,9 +13,10 @@ import {
 } from '../lib/orders.js';
 import { MAX_QUANTITY, CUSTOM_UNIT_PRICE } from '../lib/pricing.js';
 import { cleanText } from '../lib/validation.js';
+import { getDesign } from '../lib/storage.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const INLINE_TYPES = new Set(['image/png', 'image/jpeg']);
+const INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const MAX_COD_AMOUNT = MAX_QUANTITY * CUSTOM_UNIT_PRICE * 2;
 
 /**
@@ -127,7 +128,7 @@ export async function handleFile(request, env, rawNumber, rawFileId) {
   if (!Number.isInteger(fileId) || fileId < 1) throw new HttpError(404, 'not_found', 'File not found.');
 
   const file = await env.DB.prepare(
-    `SELECT f.r2_key, f.original_name, f.content_type FROM order_files f
+    `SELECT f.storage_key, f.original_name, f.content_type, f.size_bytes FROM order_files f
        JOIN orders o ON o.id = f.order_id
       WHERE f.id = ?1 AND o.order_number = ?2`,
   )
@@ -135,7 +136,7 @@ export async function handleFile(request, env, rawNumber, rawFileId) {
     .first();
   if (!file) throw new HttpError(404, 'not_found', 'File not found.');
 
-  const object = await env.DESIGNS.get(file.r2_key);
+  const object = await getDesign(env, file.storage_key);
   if (!object) throw new HttpError(404, 'not_found', 'The file is missing from storage.');
 
   const inline = new URL(request.url).searchParams.get('inline') === '1' && INLINE_TYPES.has(file.content_type);
@@ -144,7 +145,6 @@ export async function handleFile(request, env, rawNumber, rawFileId) {
   return new Response(object.body, {
     headers: {
       'Content-Type': file.content_type,
-      'Content-Length': String(object.size),
       'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${filename}"`,
       'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
       'X-Content-Type-Options': 'nosniff',

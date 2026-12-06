@@ -231,7 +231,7 @@
     if (!d.files.length) filesCard.appendChild(h('p', { class: 'muted', text: 'No file uploaded.' }));
     d.files.forEach(function (f) {
       var base = '/api/admin/orders/' + encodeURIComponent(o.order_number) + '/files/' + f.id;
-      var canPreview = f.content_type === 'image/png' || f.content_type === 'image/jpeg';
+      var canPreview = f.content_type === 'image/png' || f.content_type === 'image/jpeg' || f.content_type === 'image/webp';
       filesCard.appendChild(h('div', { class: 'file-row' }, [
         h('div', null, [f.original_name, h('span', { class: 'cell-sub', text: f.content_type + ' · ' + Math.max(1, Math.round(f.size_bytes / 1024)) + ' KB' })]),
         h('div', { class: 'contact-actions' }, [

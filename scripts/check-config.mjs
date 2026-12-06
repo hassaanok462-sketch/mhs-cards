@@ -46,9 +46,7 @@ if (cfg) {
     }
   }
 
-  const r2 = (cfg.r2_buckets || []).find((b) => b.binding === 'DESIGNS');
-  if (!r2) fail('R2 binding "DESIGNS" is missing.');
-  else if (r2.bucket_name !== 'mhs-cards-designs') fail(`R2 bucket_name must be "mhs-cards-designs" (found "${r2.bucket_name}").`);
+  if ((cfg.r2_buckets || []).length) fail('R2 is not used (design files are stored in ImageKit); remove r2_buckets so no paid product is required.');
 
   // Never point this project at unrelated resources.
   const raw = readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8');
@@ -60,7 +58,8 @@ if (cfg) {
   const vars = cfg.vars || {};
   if (vars.ENVIRONMENT !== 'production') fail('vars.ENVIRONMENT must be "production" (local overrides belong in .dev.vars).');
   if (vars.OWNER_WHATSAPP !== '923149945969') fail('vars.OWNER_WHATSAPP must be 923149945969.');
-  for (const name of ['DEV_ADMIN_EMAIL', 'ACCESS_AUD', 'ACCESS_TEAM_DOMAIN', 'ADMIN_EMAILS', 'ADMIN_PASSWORD_HASH', 'SESSION_SECRET']) {
+  if (!/^https:\/\/ik\.imagekit\.io\/[A-Za-z0-9_-]+$/.test(vars.IMAGEKIT_URL_ENDPOINT || '')) fail('vars.IMAGEKIT_URL_ENDPOINT must be your https://ik.imagekit.io/<id> endpoint.');
+  for (const name of ['DEV_ADMIN_EMAIL', 'ACCESS_AUD', 'ACCESS_TEAM_DOMAIN', 'ADMIN_EMAILS', 'ADMIN_PASSWORD_HASH', 'SESSION_SECRET', 'IMAGEKIT_PRIVATE_KEY']) {
     if (name in vars) fail(`vars.${name} must not be in wrangler.jsonc: ${name === 'DEV_ADMIN_EMAIL' ? 'it is local-only' : 'set it with `wrangler secret put`'}.`);
   }
   if (cfg.workers_dev !== true) warn('workers_dev is disabled; make sure a custom domain route is configured.');
@@ -117,6 +116,7 @@ const SECRET_PATTERNS = [
   [/-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/, 'private key'],
   [/CLOUDFLARE_API_TOKEN\s*[=:]\s*["']?[A-Za-z0-9_-]{30,}/, 'Cloudflare API token'],
   [/AKIA[0-9A-Z]{16}/, 'AWS access key'],
+  [/private_[A-Za-z0-9+/]{20,}={0,2}/, 'ImageKit private key'],
 ];
 for (const file of tracked) {
   if (/^\.dev\.vars|(^|\/)\.env(\.|$)/.test(file) && !file.endsWith('.example')) fail(`${file} is tracked by git; it may contain secrets.`);

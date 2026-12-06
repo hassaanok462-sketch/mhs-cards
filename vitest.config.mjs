@@ -6,9 +6,9 @@ import { pbkdf2Sync, randomBytes } from 'node:crypto';
 export const TEST_ADMIN_PASSWORD = 'Test-Only-Password-123';
 const salt = randomBytes(16);
 const b64url = (b) => b.toString('base64url');
-const TEST_PASSWORD_HASH = `pbkdf2$100000$${b64url(salt)}$${b64url(pbkdf2Sync(TEST_ADMIN_PASSWORD, salt, 100000, 32, 'sha256'))}`;
+const TEST_PASSWORD_HASH = `pbkdf2$20000$${b64url(salt)}$${b64url(pbkdf2Sync(TEST_ADMIN_PASSWORD, salt, 20000, 32, 'sha256'))}`;
 
-// Tests run inside the real Workers runtime (workerd) with local D1 and R2,
+// Tests run inside the real Workers runtime (workerd) with local D1 and a fake ImageKit,
 // using the bindings from wrangler.jsonc. Each test file gets isolated storage.
 export default defineConfig(async () => {
   const migrations = await readD1Migrations('./migrations');
@@ -26,6 +26,8 @@ export default defineConfig(async () => {
             ADMIN_PASSWORD_HASH: TEST_PASSWORD_HASH,
             SESSION_SECRET: 'test-session-secret-0123456789abcdef0123456789',
             TEST_ADMIN_PASSWORD,
+            // Test-only ImageKit key; outbound ImageKit calls are faked in test/setup.js.
+            IMAGEKIT_PRIVATE_KEY: 'private_test-only-imagekit-key',
           },
         },
       }),

@@ -28,20 +28,13 @@
     }
   ],
 
-  // Private customer design uploads. The bucket has no public access.
-  "r2_buckets": [
-    {
-      "binding": "DESIGNS",
-      "bucket_name": "mhs-cards-designs"
-    }
-  ],
-
-  // Non-secret configuration only. Admin access settings (ACCESS_TEAM_DOMAIN,
-  // ACCESS_AUD, ADMIN_EMAILS) are Worker secrets set with `wrangler secret put`
-  // so they are never committed and survive every deploy.
+  // Non-secret configuration only. Secrets (ADMIN_EMAILS, ADMIN_PASSWORD_HASH,
+  // SESSION_SECRET, IMAGEKIT_PRIVATE_KEY) are Worker secrets: never committed,
+  // and they survive every deploy. Design files are stored as private ImageKit files.
   "vars": {
     "ENVIRONMENT": "production",
-    "OWNER_WHATSAPP": "923149945969"
+    "OWNER_WHATSAPP": "923149945969",
+    "IMAGEKIT_URL_ENDPOINT": "https://ik.imagekit.io/ebzcrhdmq"
   },
 
   // Exposes the deployed version ID to /api/health for deployment verification.
