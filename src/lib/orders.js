@@ -306,3 +306,26 @@ export async function addNote(db, orderNumber, body, author) {
     .bind(order.id, author, body)
     .first();
 }
+
+/**
+ * Permanently delete an order with its files, notes and history. Design files
+ * are removed from ImageKit first; if any removal fails nothing is deleted, so
+ * the admin can retry without leaving an untracked private file behind.
+ */
+export async function deleteOrder(env, orderNumber) {
+  const db = env.DB;
+  const order = await db.prepare('SELECT id FROM orders WHERE order_number = ?1').bind(orderNumber).first();
+  if (!order) throw new HttpError(404, 'not_found', 'Order not found.');
+
+  const files = await db.prepare('SELECT storage_id FROM order_files WHERE order_id = ?1').bind(order.id).all();
+  for (const f of files.results) {
+    if (f.storage_id && !(await deleteDesign(env, f.storage_id))) {
+      throw new HttpError(502, 'storage_delete_failed', 'Could not delete the design file from storage. The order was not deleted; please try again.');
+    }
+  }
+
+  await db.batch(
+    ['order_notes', 'order_events', 'order_files'].map((t) => db.prepare(`DELETE FROM ${t} WHERE order_id = ?1`).bind(order.id))
+      .concat(db.prepare('DELETE FROM orders WHERE id = ?1').bind(order.id)),
+  );
+}

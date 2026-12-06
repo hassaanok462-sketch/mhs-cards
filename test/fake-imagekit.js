@@ -5,6 +5,7 @@
 export const imagekit = {
   files: new Map(), // filePath -> { fileId, bytes, contentType }
   failNextUpload: false,
+  failNextDelete: false,
   uploads: 0,
   deletes: [],
 };
@@ -43,6 +44,10 @@ export async function handleImageKit(input, init, privateKey) {
 
   if (url.origin === 'https://api.imagekit.io' && req.method === 'DELETE') {
     if (req.headers.get('authorization') !== auth) return new Response(null, { status: 403 });
+    if (imagekit.failNextDelete) {
+      imagekit.failNextDelete = false;
+      return Response.json({ message: 'Simulated failure' }, { status: 500 });
+    }
     const id = decodeURIComponent(url.pathname.split('/').pop());
     imagekit.deletes.push(id);
     for (const [path, f] of imagekit.files) if (f.fileId === id) imagekit.files.delete(path);

@@ -78,6 +78,7 @@ test/                    102 tests run inside workerd with local D1 + a fake Ima
 | `GET /api/admin/orders?q=&status=&payment=&from=&to=&page=` | Admin | Search & filter |
 | `GET /api/admin/orders/:orderNumber` | Admin | Detail + files + notes + history |
 | `PATCH /api/admin/orders/:orderNumber` | Admin | `{status, paymentStatus, codAmountCollected}` |
+| `DELETE /api/admin/orders/:orderNumber` | Admin | `{confirm: orderNumber}`: permanently deletes the order, its notes, history and ImageKit design files |
 | `POST /api/admin/orders/:orderNumber/notes` | Admin | `{body}` internal note |
 | `GET /api/admin/orders/:orderNumber/files/:id` | Admin | Stream private design file |
 

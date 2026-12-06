@@ -32,6 +32,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.gold:hover { filter: brightness(1.06); }
 .btn.ghost { border-color: var(--hairline); color: var(--ivory); background: transparent; font-weight: 500; }
 .btn.ghost:hover { border-color: rgba(217,184,109,.5); color: var(--gold); }
+.btn.danger { border-color: rgba(239,68,68,.5); color: #fecaca; background: rgba(69,10,10,.5); font-weight: 500; }
+.btn.danger:hover { border-color: #ef4444; color: #fff; }
 .btn[disabled] { opacity: .55; cursor: not-allowed; }
 
 main.wrap { padding-top: 24px; padding-bottom: 60px; }

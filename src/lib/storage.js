@@ -55,15 +55,22 @@ export async function putDesign(env, { orderNumber, bytes, contentType, ext }) {
   return { provider: 'imagekit', fileId: body.fileId, filePath: body.filePath };
 }
 
-/** Best-effort delete (used to clean up when an order fails to save). */
+/**
+ * Delete a private file. Never throws; returns whether the file is gone
+ * (404 counts as gone). Order-save cleanup ignores the result: an orphaned
+ * private file is harmless and visible in ImageKit.
+ */
 export async function deleteDesign(env, fileId) {
   const cfg = storageConfig(env);
-  if (!cfg || !fileId) return;
+  if (!cfg || !fileId) return false;
   try {
-    await fetch(`${API_URL}/${encodeURIComponent(fileId)}`, { method: 'DELETE', headers: { Authorization: cfg.auth } });
-  } catch {
-    /* ignore: an orphaned private file is harmless and visible in ImageKit */
+    const res = await fetch(`${API_URL}/${encodeURIComponent(fileId)}`, { method: 'DELETE', headers: { Authorization: cfg.auth } });
+    if (res.ok || res.status === 404) return true;
+    console.error(JSON.stringify({ level: 'error', event: 'imagekit_delete_failed', status: res.status }));
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', event: 'imagekit_delete_network', message: String(err?.message || err) }));
   }
+  return false;
 }
 
 async function hmacSha1Hex(key, message) {
